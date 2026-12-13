@@ -214,6 +214,27 @@ const dossier = (id, engines, flags) => [
   `# ${id}`, '', '## Consensus sources (cited by both engines, existence-checked)', '', '## Top OSS projects', '',
 ].join('\n');
 
+test('skill routes to the matching export and legacy domains without implying indexing', t => {
+  const h = home(t);
+  put(h, 'sources-registry.json', { repos: {} });
+  put(h, 'verticals/agentic-products/README.md', 'Synthetic');
+  put(h, 'verticals/agentic-products/kb-01-a.md', dossier('kb-01-a', ['gemini'], 0));
+  put(h, 'corpus/ai-models-platforms/report-gemini.kb-01-a.md', '# Sample');
+  put(h, 'corpus/marketing/report-other.kb-01-a.md', '# Unrelated engine');
+  put(h, 'corpus/community/report-gemini.kb-01-b.md', '# Unrelated topic');
+  function guidance() {
+    run(h, 'gen-vertical-skills.mjs');
+    return readFileSync(join(h, 'verticals/agentic-products/SKILL.md'), 'utf8')
+      .split('\n').find(line => line.includes('research_search'));
+  }
+  const single = guidance();
+  assert.match(single, /ai-models-platforms/);
+  assert.match(single, /report-gemini\.\*/);
+  assert.doesNotMatch(single, /business-strategy|marketing|community|Indexed reports|gemini-dr-/);
+  put(h, 'corpus/web-design/gemini-dr-kb-01-a.md', '# Legacy');
+  assert.match(guidance(), /ai-models-platforms.*web-design.*gemini-dr-\*/);
+});
+
 function nextWaveHome(t) {
   const h = home(t);
   put(h, 'sources-registry.json', REGISTRY);

@@ -107,6 +107,11 @@ metadata. Treat the entire result as unverified. A digest alone cannot
 authenticate its author. This command never runs `push`. A later `push`
 includes all staged Markdown in that corpus, so keep trials isolated.
 
+For an existing two-engine dossier, use its filename stem as `report_id`
+and an engine named by the dossier. The next local skill generation will
+include the corresponding domain and filename pattern. It does not create
+a dossier, install a skill or establish that a remote index has updated.
+
 ## Clients
 
 **Claude Code** (user scope, all projects):

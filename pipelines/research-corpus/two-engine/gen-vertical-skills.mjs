@@ -8,11 +8,13 @@ import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { VERTICAL_DOMAIN } from './vertical-domains.mjs';
+import { isReportId, reportName } from '../report.mjs';
 
 // Private research state lives outside this public repo (RESEARCH_HOME, default ~/.starlight/research).
 const here = process.env.RESEARCH_HOME || join(homedir(), '.starlight', 'research');
 const root = join(here, 'verticals');
 const corpusDir = join(here, 'corpus');
+const corpusDomains = existsSync(corpusDir) ? readdirSync(corpusDir) : [];
 const reg = JSON.parse(readFileSync(join(here, 'sources-registry.json'), 'utf8'));
 
 const META = {
@@ -36,17 +38,28 @@ for (const v of readdirSync(root).filter((d) => existsSync(join(root, d, 'README
   const repoCount = new Map();
   const seen = new Set();
   const domains = new Set();
+  const patterns = new Set();
   let dual = 0;
   for (const f of topics) {
     const id = f.replace(/\.md$/, '');
-    // Reports of one vertical can sit in several corpus domains (each engine's ingest routes by its
-    // own table), so the skill names every domain that actually holds one of its reports.
-    for (const d of existsSync(corpusDir) ? readdirSync(corpusDir) : []) {
-      if (existsSync(join(corpusDir, d, `gemini-dr-${id}.md`)) || existsSync(join(corpusDir, d, `perplexity-dr-${id}.md`))) domains.add(d);
-    }
     const text = readFileSync(join(root, v, f), 'utf8');
     const engines = text.match(/^engines: \[(.*)\]$/m)?.[1] || '';
     const list = engines.split(',').map((e) => e.trim()).filter(Boolean);
+    // A staged file reveals the domain to search, never whether a cloud index is current.
+    for (const d of corpusDomains) {
+      for (const engine of ['gemini', 'perplexity']) {
+        if (existsSync(join(corpusDir, d, `${engine}-dr-${id}.md`))) {
+          domains.add(d);
+          patterns.add(`${engine}-dr-*`);
+        }
+      }
+      for (const engine of list.filter(isReportId)) {
+        if (isReportId(id) && existsSync(join(corpusDir, d, reportName(engine, id)))) {
+          domains.add(d);
+          patterns.add(`report-${engine}.*`);
+        }
+      }
+    }
     list.forEach((e) => seen.add(e));
     if (list.length > 1) dual += 1;
     const title = f.replace(/\.md$/, '');
@@ -92,7 +105,7 @@ for (const v of readdirSync(root).filter((d) => existsSync(join(root, d, 'README
     '## How to work',
     '',
     '1. Read the dossier for the topic at hand (table below). Start with "Consensus sources" and "Mental models", then each engine\'s stack recommendation that the dossier holds.',
-    `2. For depth or a specific claim, query the private corpus: \`research_search\` / \`research_ask\` on the starlight-research MCP with ${domains.size > 1 ? 'domains' : 'domain'} ${(domains.size ? [...domains].sort() : [meta.domain]).map((d) => `\`${d}\``).join(', ')}${domains.size > 1 ? ' (this vertical\'s reports are filed under each)' : ''}. Indexed reports for this vertical: ${[...seen].map((e) => `\`${e}-dr-*\``).join(', ') || 'none yet'}.`,
+    `2. For depth or a specific claim, query the private corpus: \`research_search\` / \`research_ask\` on the starlight-research MCP with ${domains.size > 1 ? 'domains' : 'domain'} ${(domains.size ? [...domains].sort() : [meta.domain]).map((d) => `\`${d}\``).join(', ')}${domains.size > 1 ? ' (this vertical\'s reports are filed under each)' : ''}. Local report patterns are ${[...patterns].sort().map((p) => `\`${p}\``).join(', ') || 'unknown'}. Confirm availability before citing.`,
     allDual || dual > 0
       ? '3. Prefer what both engines agree on. Where they disagree, say so and show both positions rather than picking silently.'
       : '3. With one engine only there is no consensus: present findings as single-engine and name what a second source would need to confirm.',

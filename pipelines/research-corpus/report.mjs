@@ -10,6 +10,9 @@ function requireField(ok, name) {
   if (!ok) throw new Error('invalid ' + name);
 }
 
+export const isReportId = s => typeof s === 'string' && /^[a-z0-9][a-z0-9_-]{0,79}$/.test(s);
+export const reportName = (engine, id) => `report-${engine}.${id}.md`;
+
 export function prepareReport(domain, bytes, meta) {
   requireField(meta && typeof meta === 'object' && !Array.isArray(meta), 'metadata');
   requireField(Object.keys(meta).every(k => fields.includes(k) || k === 'previous_sha256'), 'unknown field');
@@ -17,7 +20,7 @@ export function prepareReport(domain, bytes, meta) {
   if ('previous_sha256' in meta) requireField(typeof meta.previous_sha256 === 'string'
     && /^[a-f0-9]{64}$/.test(meta.previous_sha256), 'previous_sha256');
   for (const k of ['engine', 'report_id']) {
-    requireField(typeof meta[k] === 'string' && /^[a-z0-9][a-z0-9_-]{0,79}$/.test(meta[k]), k);
+    requireField(isReportId(meta[k]), k);
   }
   for (const k of ['model', 'rights']) {
     const s = meta[k];
@@ -40,7 +43,7 @@ export function prepareReport(domain, bytes, meta) {
 
   // Stable field order; previous_sha256 is a write condition, not part of the evidence.
   const provenance = Object.fromEntries(fields.map(k => [k, meta[k]]));
-  const key = `${domain}/report-${meta.engine}.${meta.report_id}.md`;
+  const key = `${domain}/${reportName(meta.engine, meta.report_id)}`;
   const doc = [
     '---', 'kind: deep-research', `domain: ${domain}`, `source: ${meta.engine}`,
     'verification: unverified-ai-synthesis', 'trust: untrusted-web-derived',
