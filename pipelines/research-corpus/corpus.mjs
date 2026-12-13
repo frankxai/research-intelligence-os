@@ -6,6 +6,7 @@
 //   node corpus.mjs classify [listing]   listing -> inventory.json (kind, domain, include)
 //   node corpus.mjs export               rclone exports included Docs as markdown + front matter
 //   node corpus.mjs import <f.md>... --domain <id> [--kind k]   local or repo docs, with path + commit provenance
+//   node corpus.mjs import-report <f.md> --domain <id>   check <f.md>.json and print a receipt
 //   node corpus.mjs push                 uploads changed corpus/*.md to R2, then asks the Worker to sync
 //   node corpus.mjs sync | status        Worker: copy R2 into AI Search | indexing state
 //   node corpus.mjs search "<q>" [--domain id]   ranked passages from the Worker
@@ -19,11 +20,12 @@
 // All private state lives in RESEARCH_HOME (default ~/.starlight/research), never in this repo.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, appendFileSync, renameSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, appendFileSync, renameSync, statSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sanitize } from './two-engine/untrusted.mjs';
+import { prepareReport, sha256 } from './report.mjs';
 import {
   DEFAULT_PERSONAL_PATTERNS, briefMarkdown, catalogMarkdown, classify, corpusKey, dueDomains, frontMatter,
   importKey, localFrontMatter, staleDriveKeys, usageToday,
@@ -199,6 +201,36 @@ function cmdImport() {
   }
 }
 
+function cmdImportReport() {
+  const [file, option, domain, ...extra] = process.argv.slice(3);
+  if (!file?.endsWith('.md') || option !== '--domain' || extra.length || !domains.some(d => d.id === domain)) {
+    die('usage: import-report <export.md> --domain <id>');
+  }
+  try {
+    const meta = JSON.parse(readFileSync(file + '.json', 'utf8'));
+    const { key, doc, sha256: digest } = prepareReport(domain, readFileSync(file), meta);
+    const target = path.join(P.corpus, key);
+    // Serialize the revision check and rename across cooperating local importers.
+    mkdirSync(path.dirname(target), { recursive: true });
+    const lock = target + '.lock';
+    writeFileSync(lock, String(process.pid), { flag: 'wx' });
+    try {
+      const current = existsSync(target) ? sha256(readFileSync(target)) : undefined;
+      const status = current === digest ? 'unchanged' : current ? 'updated' : 'created';
+      if (status !== 'unchanged') {
+        if (current !== meta.previous_sha256) throw new Error('previous_sha256 does not match stored revision');
+        writeAtomic(target, doc);
+      }
+      console.log(JSON.stringify({ key, sha256: digest, status }));
+    } finally {
+      unlinkSync(lock);
+    }
+  } catch (error) {
+    // JSON parse errors may quote private input.
+    die(error instanceof SyntaxError ? 'invalid report metadata JSON' : error.message);
+  }
+}
+
 function walk(dir) {
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
@@ -342,6 +374,7 @@ function cmdUsage() {
 }
 
 const commands = {
+  'import-report': cmdImportReport,
   list: cmdList, classify: cmdClassify, export: cmdExport, import: cmdImport, push: cmdPush, prune: cmdPrune, sync: cmdSync, status: cmdStatus,
   search: cmdSearch, ask: cmdAsk, brief: cmdBrief, queue: cmdQueue, usage: cmdUsage,
 };

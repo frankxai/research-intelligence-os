@@ -53,7 +53,59 @@ The proposed registry row: an `artifact_estate_research_corpus` entry with `data
 | `node corpus.mjs queue` | domains whose newest Deep Research report is past its window |
 | `node corpus.mjs usage snapshot\|run\|show` | Gemini Deep Research usage ledger |
 
-Tests: `node --test lib.test.mjs worker/claims.test.mjs`.
+Tests: `node --test --test-concurrency=1 lib.test.mjs worker/claims.test.mjs two-engine/two-engine.test.mjs report.test.mjs`.
+
+## Hand off one authorized research export
+
+Run `node report-replay.mjs` with Node 24 for a synthetic local rehearsal. It
+compares nine repeat imports of the same Markdown through each CLI path. It
+measures changes to the report mtime used by `push`, including CLI startup in
+the timing. It then reads through the stdio bridge and Worker on loopback.
+The object store is in memory. Node supplies the timing-safe comparison.
+The rehearsal leaves the private corpus alone and makes no cloud calls.
+
+For an approved UTF-8 export, keep `study.md` and `study.md.json` together
+outside Git. Use a private staging directory as `RESEARCH_HOME`. The JSON
+below illustrates the producer's metadata for a synthetic file.
+
+```json
+{
+  "engine": "example",
+  "report_id": "trial-1",
+  "model": "fixture-v1",
+  "date": "2026-12-13",
+  "citations": ["https://example.org/study"],
+  "confidence": "low",
+  "rights": "internal-only",
+  "access": "private-corpus",
+  "source_sha256": "<lowercase SHA-256 of the original Markdown bytes>"
+}
+```
+
+Run `node corpus.mjs import-report study.md --domain ai-for-science`. The
+JSON receipt contains the stable key, the stored document's SHA-256 and
+`created`, `unchanged` or `updated`. Keep that receipt separately with the
+reviewer. For a correction, include its digest as `previous_sha256` in the
+next sidecar and refresh the source hash. Keep the original export and
+receipt for rollback. To restore it, submit the old pair with the current
+receipt as the write condition. Repeating a completed write is safe.
+An interrupted writer can leave a PID lock. Stop and establish ownership
+before recovery. Never break a lock based on age.
+
+Use stable lowercase IDs (1 to 80 letters, digits, underscores or hyphens,
+starting with a letter or digit). Confidence is low, medium, high or unknown.
+Only private-corpus access is accepted. Include at least one exact HTTPS
+link from the text. Simple Markdown links are supported. Encode parentheses
+in URLs. The importer checks presence. Reviewers still need to assess the
+sources, citation coverage, rights and release permissions. Review flagged
+input or reports above the Worker's 60,000 UTF-16 unit limit before retrying.
+
+After an authorized transfer, pass the trusted receipt and the parsed
+`research_read` payload to `verifyRead(receipt, payload)` from `report.mjs`.
+It checks the key, completeness and digest before returning the producer's
+metadata. Treat the entire result as unverified. A digest alone cannot
+authenticate its author. This command never runs `push`. A later `push`
+includes all staged Markdown in that corpus, so keep trials isolated.
 
 ## Clients
 
