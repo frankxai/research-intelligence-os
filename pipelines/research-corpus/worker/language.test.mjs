@@ -70,8 +70,12 @@ test('copy check catches the same line, small swaps and lifted phrases', () => {
   assert.equal(closeness('Run your release calendar with the people who own it', source), null);
 });
 
-test('common headings never count as copying', () => {
-  assert.equal(closeness('Questions', 'Get started'), null);
+test('short headings and headings two companies share never count as copying', () => {
+  const heading = 'Ship every plan with total calm';
+  const only = (...companies) => ({ ...library, cards: companies.map((company) => card({ id: company, company, line: `Line of ${company} alone here`, headings: ['Frequently asked questions', heading] })) });
+  assert.equal(checkLanguage(only('A'), { text: 'Frequently asked questions' }).clear, true);
+  assert.equal(checkLanguage(only('A'), { text: heading }).too_close[0].company, 'A');
+  assert.equal(checkLanguage(only('A', 'B'), { text: heading }).clear, true);
 });
 
 test('copy check finds a near copy inside a longer draft and names broken rulings', () => {

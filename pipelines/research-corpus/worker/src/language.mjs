@@ -186,6 +186,17 @@ export function closeness(draft, source) {
   return null;
 }
 
+// Short section headings ("Open roles", "Frequently asked questions") belong to nobody, and neither
+// does a heading found on two companies' pages. Opening lines are always compared, however short.
+const MIN_HEADING_WORDS = 5;
+const lineKey = (s) => plainWords(s).join(' ');
+
+function ownHeadings(cards) {
+  const owners = new Map();
+  for (const card of cards) for (const h of card.headings ?? []) owners.set(lineKey(h), (owners.get(lineKey(h)) ?? new Set()).add(card.company));
+  return (h) => plainWords(h).length >= MIN_HEADING_WORDS && owners.get(lineKey(h)).size === 1;
+}
+
 const splitLines = (s) => String(s).split(/\n+|(?<=[.!?])\s+/).map((l) => l.trim()).filter(Boolean);
 
 export function checkLanguage(library, args = {}) {
@@ -195,8 +206,9 @@ export function checkLanguage(library, args = {}) {
   const brand = oneOf(args.brand, library.brands, 'brand');
   const near = [];
   const drafts = [...new Set([text, ...splitLines(text)])];
+  const isOwn = ownHeadings(library.cards);
   for (const card of library.cards) {
-    const sources = new Set([card.line, card.support, ...splitLines(card.support), ...(card.headings ?? [])].filter(Boolean));
+    const sources = new Set([card.line, card.support, ...splitLines(card.support), ...(card.headings ?? []).filter(isOwn)].filter(Boolean));
     let hit;
     for (const source of sources) {
       for (const draft of drafts) {
