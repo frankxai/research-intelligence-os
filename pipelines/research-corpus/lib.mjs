@@ -569,7 +569,18 @@ function tableClaims(lines, maxRef) {
   return out;
 }
 
-// Prose sentences that end in a citation number, mapped to their Works cited URL.
+// Inline markdown links "[label](https://…)" are the citation style of the newer Deep Research
+// exports: the source URL sits in the sentence itself, not in a numbered Works cited list.
+function inlineLinkUrls(text) {
+  const urls = [];
+  const stripped = String(text).replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_, label, url) => {
+    urls.push(url);
+    return label;
+  });
+  return { text: stripped, urls: [...new Set(urls)] };
+}
+
+// Prose sentences that cite a numbered Works cited entry, or carry inline markdown links.
 function proseClaims(body, worksCited, maxRef) {
   const out = [];
   for (const para of body.split(/\n{2,}/)) {
@@ -577,10 +588,13 @@ function proseClaims(body, worksCited, maxRef) {
     if (!p || /^(#|\||>|\[image)/.test(p)) continue;
     for (const sentence of p.split(/(?<=[.!?])\s+(?=[A-Z*])/)) {
       const { text, refs } = splitCitations(sentence, maxRef);
-      if (!refs.length) continue;
+      const inline = inlineLinkUrls(text);
+      if (!refs.length && !inline.urls.length) continue;
+      const refUrls = refs.map((n) => worksCited.get(n)?.url).filter(Boolean);
       out.push({
-        origin: 'prose', category: null, claim: cleanMd(text), claimRaw: sentence,
-        sourceUrls: refs.map((n) => worksCited.get(n)?.url).filter(Boolean), claimedDate: null, refs,
+        origin: 'prose', category: null, claim: cleanMd(inline.text), claimRaw: sentence,
+        sourceUrls: inline.urls.length ? [...new Set([...refUrls, ...inline.urls])] : refUrls,
+        claimedDate: null, refs,
       });
     }
   }

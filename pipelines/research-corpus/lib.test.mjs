@@ -312,6 +312,21 @@ test('extractClaims falls back to cited prose when a report has no claims table'
   assert.ok(claims[1].claim.startsWith('Payments use x402'));
 });
 
+test('extractClaims reads prose sentences whose sources are inline markdown links', () => {
+  const inline = [
+    '---', 'title: "Inline"', 'kind: deep-research', '---',
+    '# Inline report', '',
+    'Exa reported $100 million in annualized revenue and Apify more than $1.7 million per month. ([Exa announcement](https://exa.ai/blog/100m-run-rate), [Apify announcement](https://www.globenewswire.com/news-release))', '',
+    'A sentence with no source stays out of the sample.', '',
+  ].join('\n');
+  const claims = extractClaims(inline);
+  assert.equal(claims.length, 1);
+  assert.equal(claims[0].origin, 'prose');
+  assert.equal(claims[0].claim, 'Exa reported $100 million in annualized revenue and Apify more than $1.7 million per month. (Exa announcement, Apify announcement)');
+  assert.deepEqual(claims[0].sourceUrls, ['https://exa.ai/blog/100m-run-rate', 'https://www.globenewswire.com/news-release']);
+  assert.ok(!claims[0].signals.includes('no-source'));
+});
+
 test('sampleClaims is reproducible for a seed and spreads the sample across categories', () => {
   const claims = ['a', 'a', 'a', 'a', 'b', 'c'].map((category, i) => ({ category, claim: `c${i}` }));
   const one = sampleClaims(claims, 3, 7);
