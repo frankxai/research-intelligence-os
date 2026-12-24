@@ -122,6 +122,8 @@ export function searchLanguage(library, args, day) {
   const scored = library.cards.map((card, i) => {
     let score = 0;
     for (const [t, w] of terms) score += w * (docs[i].get(t) ?? 0) * idf(t);
+    // The right kind of page is worth showing even when it shares no other word with the request.
+    if (wantedPages.includes(card.page_type)) score += 1;
     score += 3 * card.audience.filter((a) => audiences.includes(a)).length;
     if (input.brand && card.fits.includes(input.brand)) score += 4;
     return { card, score };
