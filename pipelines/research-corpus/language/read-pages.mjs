@@ -37,6 +37,28 @@ const words = (s) => s.split(' ').filter(Boolean);
 const clip = (s, max) => (words(s).length > max ? `${words(s).slice(0, max).join(' ')} …` : s);
 const unique = (list) => [...new Map(list.map((s) => [s.toLowerCase(), s])).values()];
 
+// A plan is a short name with a price close behind it. The promise is the first full line nearby.
+const AMOUNT = /[$€£]\s?\d|\b\d[\d.,]*\s?(?:€|EUR|USD)/i;
+const NAME_TAG = /<(h[2-5]|p|span|div|strong)\b[^>]*>([^<]{2,40})<\/\1>/gi;
+export function readPlans(body) {
+  const names = [...body.matchAll(NAME_TAG)]
+    .map((m) => ({ at: m.index, end: m.index + m[0].length, heading: m[1].toLowerCase().startsWith('h'), name: text(m[2]) }))
+    .filter((n) => n.heading && /\p{L}/u.test(n.name) && words(n.name).length <= 3 && !AMOUNT.test(n.name) && !/\?|^faq|compare|question/i.test(n.name));
+  const plans = [];
+  for (const [i, n] of names.entries()) {
+    const until = Math.min(names[i + 1]?.at ?? Infinity, n.end + 6000);
+    const lines = body.slice(n.end, until).split(/<\/(?:p|div|li|h[1-6]|span|button|a)>|<br\b[^>]*>/i).map(text).filter(Boolean).slice(0, 14);
+    const amount = lines.find((l) => AMOUNT.test(l) && words(l).length <= 8);
+    const price = amount ?? lines.find((l) => /^(free|custom)( (pricing|plan|quote))?$/i.test(l)) ?? (/^free$/i.test(n.name) ? 'Free' : undefined);
+    if (!price) continue;
+    const promise = lines.find((l) => words(l).length >= 4 && l !== price && !l.includes('{')) ?? '';
+    plans.push({ name: n.name, price: clip(price, 8), promise: clip(promise, 15) });
+  }
+  const list = [...new Map(plans.map((p) => [p.name.toLowerCase(), p])).values()].slice(0, 5);
+  // One name near a price is usually a testimonial or a feature, so a plan table needs two amounts.
+  return list.filter((p) => AMOUNT.test(p.price)).length >= 2 ? list : [];
+}
+
 export function extract(html) {
   const body = html
     .replace(/<!--[\s\S]*?-->/g, ' ')
@@ -67,6 +89,7 @@ export function extract(html) {
     support: clip(support, MAX_WORDS.support),
     headings: unique(h2.map((h) => clip(h.text, MAX_WORDS.heading))).slice(0, 12),
     buttons,
+    plans: readPlans(body),
     word_count: words(text(body)).length,
   };
 }
@@ -74,9 +97,15 @@ export function extract(html) {
 // Page text is untrusted: strip hidden characters and instruction-like phrases from every field.
 export function clean(fields) {
   let flagged = 0;
-  const one = (s) => { const r = sanitize(s); flagged += r.flagged; return r.text; };
-  const out = Object.fromEntries(Object.entries(fields).map(([k, v]) =>
-    [k, Array.isArray(v) ? v.map(one) : typeof v === 'string' ? one(v) : v]));
+  const one = (v) => {
+    if (Array.isArray(v)) return v.map(one);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, one(x)]));
+    if (typeof v !== 'string') return v;
+    const r = sanitize(v);
+    flagged += r.flagged;
+    return r.text;
+  };
+  const out = one(fields);
   return { ...out, flagged };
 }
 

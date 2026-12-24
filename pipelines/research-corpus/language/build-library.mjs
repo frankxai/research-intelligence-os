@@ -11,7 +11,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const LISTS = {
-  page_type: ['home', 'product', 'pricing', 'about', 'manifesto', 'research', 'course', 'community', 'careers'],
+  page_type: ['home', 'product', 'pricing', 'about', 'manifesto', 'research', 'course', 'community', 'careers', 'offer', 'newsletter'],
   level: ['belief', 'category', 'offer', 'mechanism'],
   audience: ['developers', 'teams', 'creators', 'learners', 'enterprises', 'sellers', 'writers', 'general'],
   technique: ['outcome-first', 'names-the-buyer', 'names-the-problem', 'verb-and-thing', 'product-directly-below', 'named-customers', 'measured-figure', 'dated-evidence', 'scarcity-argument', 'plain-category', 'status-honesty', 'price-clarity', 'free-start', 'agent-as-teammate', 'comparison', 'values-with-practice'],
@@ -48,7 +48,7 @@ export function buildCard(note, capture) {
     page_type: note.page_type ?? capture.page_type, level: note.level, audience: note.audience,
     line: clip(line, MAX_LINE_WORDS),
     support: from === 'support' ? '' : clip(capture.support, MAX_SUPPORT_WORDS),
-    headings: capture.headings, topics: note.topics ?? [], technique: note.technique,
+    headings: capture.headings, ...(capture.plans?.length ? { plans: capture.plans } : {}), topics: note.topics ?? [], technique: note.technique,
     how: note.how, solves: note.solves, proof: note.proof, leave: note.leave, fits: note.fits,
   };
 }

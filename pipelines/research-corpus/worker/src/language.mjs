@@ -13,6 +13,9 @@ const MAX_QUERY = 2000;
 const MAX_DRAFT = 5000;
 const LIMIT = { default: 5, max: 10 };
 const PER_COMPANY = 2;
+// Share of the results held for the kind of page that was asked for. A fixed bonus stopped working
+// when the library grew: rare words in unrelated pages outscored it.
+const KIND_SHARE = 0.6;
 
 // Words people type, mapped to the page kind or reader they mean.
 const PAGE_WORDS = {
@@ -25,11 +28,13 @@ const PAGE_WORDS = {
   course: ['course', 'lesson', 'school', 'curriculum', 'academy', 'teach'],
   community: ['community', 'forum', 'member'],
   careers: ['career', 'hiring', 'job', 'role', 'candidate'],
+  offer: ['offer', 'sale', 'bootcamp', 'cohort', 'workshop', 'challenge', 'guarantee', 'bonus'],
+  newsletter: ['newsletter', 'email', 'inbox', 'digest', 'subscribe', 'signup'],
 };
 const AUDIENCE_WORDS = {
   developers: ['developer', 'engineer', 'contributor', 'coder'],
   teams: ['team', 'manager'],
-  creators: ['creator', 'video', 'newsletter', 'podcast', 'artist'],
+  creators: ['creator', 'video', 'podcast', 'artist'],
   learners: ['learner', 'student', 'beginner', 'school', 'course'],
   enterprises: ['enterprise', 'company'],
   sellers: ['seller', 'shop', 'store', 'marketplace', 'sell'],
@@ -55,6 +60,7 @@ const daysBetween = (from, to) => Math.floor((Date.parse(to) - Date.parse(from))
 export const isStale = (card, day) => !(daysBetween(card.read_on, day) <= STALE_DAYS);
 
 const FIELDS = [['topics', 3], ['solves', 2], ['line', 1.5], ['support', 1], ['how', 1], ['technique', 1.5], ['company', 0.5]];
+const planText = (card) => (card.plans ?? []).map((p) => `${p.name} ${p.promise}`).join(' ');
 
 function matchFacet(map, queryTokens) {
   return Object.keys(map).filter((k) => map[k].some((w) => queryTokens.includes(stem(w))));
@@ -78,6 +84,7 @@ function index(cards) {
       const value = Array.isArray(card[field]) ? card[field].join(' ') : card[field];
       for (const t of new Set(tokens(value))) weights.set(t, (weights.get(t) ?? 0) + weight);
     }
+    for (const t of new Set(tokens(planText(card)))) weights.set(t, (weights.get(t) ?? 0) + 1);
     return weights;
   });
   const df = new Map();
@@ -115,18 +122,20 @@ export function searchLanguage(library, args, day) {
   const scored = library.cards.map((card, i) => {
     let score = 0;
     for (const [t, w] of terms) score += w * (docs[i].get(t) ?? 0) * idf(t);
-    if (wantedPages.includes(card.page_type)) score += 8;
     score += 3 * card.audience.filter((a) => audiences.includes(a)).length;
     if (input.brand && card.fits.includes(input.brand)) score += 4;
     return { card, score };
   }).filter((s) => s.score > 0 && (!input.page_type || s.card.page_type === input.page_type));
   scored.sort((a, b) => b.score - a.score || a.card.id.localeCompare(b.card.id));
   const perCompany = new Map();
-  const picked = scored.filter(({ card }) => {
-    const n = (perCompany.get(card.company) ?? 0) + 1;
-    perCompany.set(card.company, n);
-    return n <= PER_COMPANY;
-  }).slice(0, input.limit);
+  const spread = scored.filter(({ card }) => {
+    const kind = wantedPages.includes(card.page_type);
+    const key = `${card.company}|${kind}`;
+    perCompany.set(key, (perCompany.get(key) ?? 0) + 1);
+    return perCompany.get(key) <= PER_COMPANY;
+  });
+  const ofKind = spread.filter(({ card }) => wantedPages.includes(card.page_type)).slice(0, Math.ceil(input.limit * KIND_SHARE));
+  const picked = [...ofKind, ...spread.filter((s) => !ofKind.includes(s))].slice(0, input.limit);
   // Say so when the library holds no page of the kind asked for, instead of passing off a near miss.
   const missing = wantedPages.filter((p) => !library.cards.some((c) => c.page_type === p));
   return {
@@ -138,8 +147,11 @@ export function searchLanguage(library, args, day) {
   };
 }
 
-const publicCard = ({ id, company, url, read_on, page_type, level, audience, line, support, technique, how, proof, leave, fits }) =>
-  ({ id, company, url, read_on, page_type, level, audience, line, support, technique, how, proof, leave, fits });
+// Section headings show how a selling page is built. Other pages stay short.
+const OUTLINED = ['offer', 'pricing', 'course'];
+const publicCard = ({ id, company, url, read_on, page_type, level, audience, line, support, plans, headings, technique, how, proof, leave, fits }) =>
+  ({ id, company, url, read_on, page_type, level, audience, line, support, ...(plans ? { plans } : {}),
+    ...(OUTLINED.includes(page_type) && headings?.length ? { outline: headings.slice(0, 8) } : {}), technique, how, proof, leave, fits });
 
 // ---- copy check ----
 
@@ -208,7 +220,7 @@ export function checkLanguage(library, args = {}) {
   const drafts = [...new Set([text, ...splitLines(text)])];
   const isOwn = ownHeadings(library.cards);
   for (const card of library.cards) {
-    const sources = new Set([card.line, card.support, ...splitLines(card.support), ...(card.headings ?? []).filter(isOwn)].filter(Boolean));
+    const sources = new Set([card.line, card.support, ...splitLines(card.support), ...(card.headings ?? []).filter(isOwn), ...(card.plans ?? []).map((p) => p.promise).filter((l) => plainWords(l).length >= MIN_HEADING_WORDS)].filter(Boolean));
     let hit;
     for (const source of sources) {
       for (const draft of drafts) {

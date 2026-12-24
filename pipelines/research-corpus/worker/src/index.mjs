@@ -240,7 +240,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         query: { type: 'string', description: 'the page, its reader and what the draft gets wrong, in plain words' },
-        page_type: { type: 'string', enum: ['home', 'product', 'pricing', 'about', 'manifesto', 'research', 'course', 'community', 'careers'] },
+        page_type: { type: 'string', enum: ['home', 'product', 'pricing', 'about', 'manifesto', 'research', 'course', 'community', 'careers', 'offer', 'newsletter'] },
         brand: { type: 'string', enum: ['starlight', 'queen', 'academy', 'agentic-income', 'gencreator', 'arcanea', 'frankx'] },
         limit: { type: 'integer', minimum: 1, maximum: 10 },
       },

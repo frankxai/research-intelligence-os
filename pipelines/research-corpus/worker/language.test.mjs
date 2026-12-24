@@ -78,6 +78,14 @@ test('short headings and headings two companies share never count as copying', (
   assert.equal(checkLanguage(only('A', 'B'), { text: heading }).clear, true);
 });
 
+test('the kind of page asked for leads, however many unrelated pages share rare words', () => {
+  const noise = Array.from({ length: 80 }, (_, i) => card({ id: `n${i}`, company: `N${i}`, page_type: 'home', topics: ['culture', 'innovative'], line: `Innovative culture number ${i}` }));
+  const jobs = ['x', 'y', 'z'].map((id) => card({ id, company: id, page_type: 'careers', topics: ['hiring'], line: `Work with ${id}` }));
+  const found = searchLanguage({ ...library, cards: [...noise, ...jobs] }, { query: 'careers page about our innovative culture' }, '2026-12-24').examples;
+  assert.deepEqual(found.slice(0, 3).map((c) => c.page_type), ['careers', 'careers', 'careers']);
+  assert.equal(found.length, 5);
+});
+
 test('copy check finds a near copy inside a longer draft and names broken rulings', () => {
   const out = checkLanguage(library, { text: 'Hello there.\nPlan every launch from one calm board.\nBuild a world that remembers — today.', brand: 'arcanea' });
   assert.deepEqual(out.too_close.map((n) => n.company), ['A']);
