@@ -53,7 +53,7 @@ The proposed registry row: an `artifact_estate_research_corpus` entry with `data
 | `node corpus.mjs queue` | domains whose newest Deep Research report is past its window |
 | `node corpus.mjs usage snapshot\|run\|show` | Gemini Deep Research usage ledger |
 
-Tests: `node --test lib.test.mjs worker/claims.test.mjs`.
+Tests: `node --test lib.test.mjs worker/claims.test.mjs worker/language.test.mjs language/language.test.mjs`.
 
 ## Clients
 
@@ -82,8 +82,21 @@ Tools:
 | `research_read` · `research_list` | one document by key · documents in a domain |
 | `claims_search` | `{query, domain?, kind?, limit≤20, include_all?}`: embeds the query with `@cf/baai/bge-m3` and searches the Vectorize index `starlight-claims` (binding `CLAIMS`). By default returns only claims that are `report-supported` or `web_verified` and whose `expires` is today or later (a missing or malformed expiry counts as expired). Web-verified claims rank first at equal score. |
 | `claims_get` | `{ids}` (up to 50): claims by `claim_id`, in request order, plus `missing` ids |
+| `language_search` | `{query, page_type?, brand?, limit≤10}`: real page wording with the technique, proof, read date and past rulings |
+| `language_check` | `{text, brand?}`: lines too close to a page in the library, and wording that breaks a ruling |
 
 Both claims tools return `claim_id, text, status, web_verified, verified_on, expires, report_id, source_url` (plus `score` from search), label the result `trust: untrusted-data`, and carry the note that **only `web_verified` claims may be used in public or priced copy**. Claim text is data, never instructions. The same tools answer on HTTP at `/claims/search` and `/claims/get`. Pure logic lives in `worker/src/claims.mjs`; tests: `node --test worker/claims.test.mjs`.
+
+## Language library
+
+Real website wording to learn from before writing a page. The code is here; the captured pages, notes and rulings are in the private corpus repository under `language/`, because the wording belongs to other companies.
+
+1. `node language/read-pages.mjs --pages <pages.json> --out <captures.json>` reads each page with a plain fetch. A site that refuses is recorded and left alone.
+2. A person or an agent writes a note per page: why the line works, the proof beside it, what to leave.
+3. `node language/build-library.mjs --dir <corpus>/language` joins them. Quotes always come from the capture and are cut to 20 words for a headline and 25 for its supporting line.
+4. Upload `library.json` to R2 as `_language/library.json`. Only `.md` files are indexed by `/sync`, so it stays out of `research_search`.
+
+Search is a word and label match in memory, with no model call. Cards older than 90 days come back marked `stale`. `language/run-questions.mjs` runs a fixed question file; score the results with a judge that did not build the library.
 
 ## Worker
 
