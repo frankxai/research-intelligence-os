@@ -98,6 +98,25 @@ Real website wording to learn from before writing a page. The code is here; the 
 
 Search is a word and label match in memory, with no model call. Cards older than 90 days come back marked `stale`. `language/run-questions.mjs` runs a fixed question file; score the results with a judge that did not build the library.
 
+## Research-first hook
+
+`hooks/research-first.mjs` is a Claude Code `PreToolUse` hook on web search. When a search starts, it looks in a local index of the corpus and, on a close match, tells the model which cards already cover the topic, whether each passed its check and whether it has expired. The search still runs, and the model reads the note next to its result, so the saving is in follow-up searches and page reads. The hook never blocks or decides permission.
+
+- Local only. The hosted `research_search` took about 10 s per query on 2026-12-30, too slow in front of every search.
+- It prints titles, status and file paths, never report text. Each report is suggested once per session.
+- The index rebuilds itself when a corpus folder changes. `node hooks/research-first.mjs find "<query>"` shows what it would say.
+- `~/.starlight/research/research-first/log.jsonl` counts suggestions per session. Queries are not logged.
+- Measured 2026-12-30 on 476 documents, with queries not used for tuning: 8 of 10 on-topic queries matched, 0 of 10 off-topic queries did.
+
+Install: copy the file to `~/.starlight/research/bin/` and add to `hooks.PreToolUse` in `~/.claude/settings.json`:
+
+```json
+{ "matcher": "^(WebSearch|mcp__.*__firecrawl_search)$",
+  "hooks": [{ "type": "command", "command": "node C:/Users/frank/.starlight/research/bin/research-first.mjs", "timeout": 8 }] }
+```
+
+Remove that entry to switch it off. Tests: `node --test hooks/research-first.test.mjs`.
+
 ## Worker
 
 `worker/` deploys with `wrangler deploy` (first deploy: `wrangler deploy --secrets-file ~/.starlight/research/worker-secrets.env`). Rotate the token by writing a new value to that file and running `wrangler secret put RESEARCH_TOKEN` with it; every client reads the file, so nothing else changes.
